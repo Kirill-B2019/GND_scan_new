@@ -1,0 +1,52 @@
+# docker-compose для ГАНИМЕД Explorer (Laravel backend + Next.js frontend)
+#
+#   docker compose up --build
+#   Backend  → http://localhost:8000
+#   Frontend → http://localhost:3000
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: gnd-scan-backend
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      APP_NAME: "GND Scan Backend"
+      APP_ENV: local
+      APP_DEBUG: "true"
+      APP_KEY: ""
+      GND_NODE_BASE_URL: https://main-node.gnd-net.com/api/v1
+      GND_NODE_TIMEOUT: "12"
+      GND_CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: gnd-scan-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_BASE: http://backend:8000/api
+    depends_on:
+      - backend
+
+  # Optional reverse proxy (uncomment to enable TLS / single port)
+  # caddy:
+  #   image: caddy:2-alpine
+  #   ports:
+  #     - "443:443"
+  #   volumes:
+  #     - ./Caddyfile:/etc/caddy/Caddyfile:ro
+  #   depends_on:
+  #     - frontend
+  #     - backend
