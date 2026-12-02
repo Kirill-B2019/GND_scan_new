@@ -1,0 +1,63 @@
+name: Build static deploy (Beget)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build static export
+        env:
+          NEXT_PUBLIC_API_BASE: /api/v1
+        run: npm run build:static
+
+      - name: Assemble deploy bundle
+        run: |
+          rm -rf deploy-public
+          mkdir -p deploy-public/api/v1
+          cp -r out/. deploy-public/
+          cp deploy/beget/api/v1/index.php deploy/beget/api/v1/.htaccess deploy-public/api/v1/
+          cp deploy/beget/.htaccess deploy-public/
+          cd deploy-public
+          zip -qr ../dist-beget.zip .
+          cd ..
+          ls -lh dist-beget.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-beget
+          path: dist-beget.zip
+          retention-days: 90
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="deploy-$(date +%Y%m%d-%H%M%S)"
+          gh release create "$TAG" dist-beget.zip \
+            --title "Static build $TAG" \
+            --notes "Static export for Beget hosting (scan.gnd-net.com). Unpack dist-beget.zip into public_html." \
+            --latest=false
+
+      - name: Prune old deploy releases (keep last 5)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release list --limit 100 --json tagName --jq '.[].tagName' \
+            | grep '^deploy-' | sort -r | tail -n +6 \
+            | xargs -r -I{} gh release delete {} --yes --cleanup-tag
