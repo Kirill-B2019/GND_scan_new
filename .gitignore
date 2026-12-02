@@ -63,3 +63,9 @@ backend/storage/framework/sessions/*
 backend/storage/framework/views/*
 backend/storage/app/*
 backend/bootstrap/cache/*
+
+# IDE
+.idea/
+
+# Composer installer binary
+backend/composer.phar

@@ -168,10 +168,10 @@ export const NATIVE_COINS: NativeCoinInfo[] = [
 
 export const NETWORK_INFO = {
   name: 'ГАНИМЕД', nameEn: 'GANIMED', networkId: 'ganimed-testnet',
-  chainId: 1, consensus: 'PoSA (PoA + PoS)', blockTime: '30s',
+  chainId: 1, consensus: 'PoSA (PoA + PoS)', blockTime: '20s',
   apiBase: 'https://main-node.gnd-net.com/api/v1',
   explorerBase: 'https://scan.gnd-net.com',
   ecosystem: 'НЕКСУС / NEXUS', standard: 'GND-st1',
   vms: 'EVM + WASM + MoveVM', crypto: 'GOST 34.10/11/12 + secp256k1',
-  blockTimeTargetMs: 30_000,
+  blockTimeTargetMs: 20_000,
 } as const

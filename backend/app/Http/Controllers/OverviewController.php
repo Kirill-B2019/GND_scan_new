@@ -9,7 +9,8 @@ use Illuminate\Http\JsonResponse;
  * Aggregated dashboard overview — one round-trip from the frontend.
  *
  * Combines: health + metrics + latest block + recent transactions + mempool.
- * All upstream calls are PUBLIC (no admin / no api-key).
+ * All upstream calls are PUBLIC (no admin / no api-key) and are fetched
+ * in parallel via the HTTP pool.
  */
 final class OverviewController extends Controller
 {
@@ -17,19 +18,21 @@ final class OverviewController extends Controller
 
     public function index(): JsonResponse
     {
-        $health = $this->client->get('health');
-        $metrics = $this->client->get('metrics');
-        $latestBlock = $this->client->get('block/latest');
-        $recentTxs = $this->client->get('transactions/list', ['limit' => 8, 'offset' => 0]);
-        $mempool = $this->client->get('mempool');
+        $envs = $this->client->poolGet([
+            'health' => ['path' => 'health'],
+            'metrics' => ['path' => 'metrics'],
+            'latestBlock' => ['path' => 'block/latest'],
+            'recentTxs' => ['path' => 'transactions/list', 'query' => ['limit' => 8, 'offset' => 0]],
+            'mempool' => ['path' => 'mempool'],
+        ]);
 
         return $this->ok([
-            'health' => $health['data'] ?? null,
-            'metrics' => $metrics['data'] ?? null,
-            'latestBlock' => $latestBlock['data'] ?? null,
-            'recentTransactions' => $recentTxs['data']['list'] ?? [],
-            'totalTransactions' => $recentTxs['data']['total'] ?? 0,
-            'mempool' => $mempool['data'] ?? null,
+            'health' => $envs['health']['data'] ?? null,
+            'metrics' => $envs['metrics']['data'] ?? null,
+            'latestBlock' => $envs['latestBlock']['data'] ?? null,
+            'recentTransactions' => $envs['recentTxs']['data']['list'] ?? [],
+            'totalTransactions' => $envs['recentTxs']['data']['total'] ?? 0,
+            'mempool' => $envs['mempool']['data'] ?? null,
             'fetchedAt' => now()->toIso8601String(),
         ]);
     }

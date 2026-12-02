@@ -75,7 +75,7 @@ return [
         'network_id' => 'ganimed-testnet',
         'chain_id' => 1,
         'consensus' => 'PoSA (PoA + PoS)',
-        'block_time' => '30s',
+        'block_time' => '20s',
         'standard' => 'GND-st1',
         'vms' => 'EVM + WASM + MoveVM',
         'crypto' => 'GOST 34.10/11/12 + secp256k1',

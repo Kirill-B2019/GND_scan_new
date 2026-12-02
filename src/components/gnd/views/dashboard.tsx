@@ -8,7 +8,7 @@ import { EmptyState } from '@/components/gnd/empty-state'
 import { StatusBadge, ConsensusBadge } from '@/components/gnd/status-badge'
 import { HashText } from '@/components/gnd/hash-text'
 import { BlockTimeArea, FeeBars, TxTypeDonut } from '@/components/gnd/charts'
-import { useOverview, useRecentBlocks, useCoinSupply } from '@/lib/use-gnd-data'
+import { useOverview, useRecentBlocks, useCoinSupply, useMempool } from '@/lib/use-gnd-data'
 import { useNav } from '@/lib/nav-store'
 import { fmtInt, fmtFloat, fmtCoin, fmtDate, timeAgo, nsToHuman, weiToCoin, txTypeLabel, shortHash } from '@/lib/format'
 import { NATIVE_COINS, NETWORK_INFO, type GndBlock, type GndTransaction } from '@/lib/gnd-types'
@@ -100,8 +100,9 @@ function TokenCard({ symbol }: { symbol: string }) {
 }
 
 export function DashboardView() {
-  const { data, loading, refresh } = useOverview(15000)
-  const blocksData = useRecentBlocks(24, 0, 20000)
+  const { data, loading, refreshing, refresh } = useOverview()
+  const blocksData = useRecentBlocks(24, 0)
+  const mempoolData = useMempool(8000)
   const blockTimeSeries = useMemo(() => {
     const list = blocksData.data?.list ?? []
     const sorted = [...list].sort((a, b) => a.Height - b.Height)
@@ -139,7 +140,7 @@ export function DashboardView() {
               <h1 className="mt-3 text-4xl sm:text-5xl font-extrabold tracking-tight text-foreground">ГАНИМЕД<span className="ml-3 text-xl sm:text-2xl font-light text-muted-foreground"> в экосистеме <span className="text-lime font-semibold">НЕКСУС</span></span></h1>
               <p className="mt-3 max-w-2xl text-sm sm:text-base text-muted-foreground leading-relaxed">Новый обозреватель сети: блоки, транзакции, адреса, контракты и токены GND/GANI в реальном времени. Только публичные REST-эндпоинты — без административных API и ключей.</p>
             </div>
-            <RefreshBar loading={loading} onRefresh={refresh} />
+            <RefreshBar loading={loading || refreshing} onRefresh={refresh} />
           </div>
           <div className="mt-6 flex flex-wrap items-center gap-2 text-xs">
             {health && <span className="inline-flex items-center gap-1.5 rounded-full border border-success/40 bg-success/10 px-3 py-1 text-success"><Radio className="h-3 w-3" /> Статус: {health.status}</span>}
@@ -221,10 +222,10 @@ export function DashboardView() {
             <span className="text-[11px] text-muted-foreground">ожидают подтверждения</span>
           </CardHeader>
           <CardContent>
-            <div className="font-mono text-3xl font-bold text-foreground">{data ? fmtInt(data.mempool?.size ?? 0) : '—'}</div>
+            <div className="font-mono text-3xl font-bold text-foreground">{mempoolData.data ? fmtInt(mempoolData.data.size) : '—'}</div>
             <p className="mt-1 text-xs text-muted-foreground">транзакций в очереди</p>
-            {data && (data.mempool?.pending_hashes?.length ?? 0) > 0 && (
-              <div className="mt-3 space-y-1 max-h-32 overflow-y-auto">{data.mempool!.pending_hashes.slice(0, 5).map((h) => <div key={h} className="text-xs"><HashText value={h} head={14} tail={8} /></div>)}</div>
+            {(mempoolData.data?.pending_hashes?.length ?? 0) > 0 && (
+              <div className="mt-3 space-y-1 max-h-32 overflow-y-auto">{mempoolData.data!.pending_hashes.slice(0, 5).map((h) => <div key={h} className="text-xs"><HashText value={h} head={14} tail={8} /></div>)}</div>
             )}
           </CardContent>
         </Card>

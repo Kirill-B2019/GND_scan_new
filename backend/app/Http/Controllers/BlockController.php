@@ -59,10 +59,17 @@ final class BlockController extends Controller
         $end = max(0, $start - $limit + 1);
 
         $heights = range($start, $end);
+        $envs = $this->client->poolGet(
+            array_combine(
+                array_map(fn ($h) => 'b' . $h, $heights),
+                array_map(fn ($h) => ['path' => 'block/' . $h, 'ttl' => 60], $heights),
+            )
+        );
+
         $blocks = [];
         foreach ($heights as $h) {
-            $env = $this->client->get('block/' . $h, [], ttl: 60);
-            if ($env['success'] && $env['data']) {
+            $env = $envs['b' . $h] ?? null;
+            if ($env && $env['success'] && $env['data']) {
                 $blocks[] = $env['data'];
             }
         }

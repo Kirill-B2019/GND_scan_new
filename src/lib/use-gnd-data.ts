@@ -1,10 +1,13 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '@/lib/api'
+import { useBlockStore } from '@/lib/block-store'
 
 interface State<T> {
   data: T | null
   loading: boolean
+  /** True while a background refetch is in flight (data already on screen). */
+  refreshing: boolean
   error: string | null
   refresh: () => void
 }
@@ -13,16 +16,21 @@ interface State<T> {
 function useGnd<T>(
   fetcher: (signal: AbortSignal) => Promise<{ success: boolean; data?: T; error?: string }>,
   deps: unknown[],
-  opts: { pollMs?: number; enabled?: boolean } = {},
+  opts: { pollMs?: number; enabled?: boolean; refreshOnBlock?: boolean } = {},
 ): State<T> {
-  const { pollMs = 0, enabled = true } = opts
+  const { pollMs = 0, enabled = true, refreshOnBlock = false } = opts
   const [data, setData] = useState<T | null>(null)
   const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [tick, setTick] = useState(0)
   const abortRef = useRef<AbortController | null>(null)
   const fetcherRef = useRef(fetcher)
   useEffect(() => { fetcherRef.current = fetcher })
+
+  // Subscribe to the app-wide block ticker: every new block height triggers
+  // a silent background refetch for hooks that opted in.
+  const blockTick = useBlockStore((s) => (refreshOnBlock && enabled ? s.tick : 0))
 
   const depsKey = enabled ? deps.map((d) => String(d)).join('|') : '__disabled__'
   const [prevKey, setPrevKey] = useState(depsKey)
@@ -34,6 +42,7 @@ function useGnd<T>(
     if (!enabled) return
     const ac = new AbortController()
     abortRef.current = ac
+    setRefreshing(true)
     fetcherRef.current(ac.signal)
       .then((res) => {
         if (ac.signal.aborted) return
@@ -41,32 +50,32 @@ function useGnd<T>(
         else setError(res.error ?? 'No data')
       })
       .catch((e) => { if (!ac.signal.aborted) setError(e instanceof Error ? e.message : 'Request failed') })
-      .finally(() => { if (!ac.signal.aborted) setLoading(false) })
+      .finally(() => { if (!ac.signal.aborted) { setLoading(false); setRefreshing(false) } })
 
     let timer: ReturnType<typeof setInterval> | null = null
     if (pollMs > 0) timer = setInterval(() => setTick((t) => t + 1), pollMs)
     return () => { ac.abort(); if (timer) clearInterval(timer) }
-  }, [tick, pollMs, enabled, ...deps])
+  }, [tick, blockTick, pollMs, enabled, ...deps])
 
-  return { data, loading, error, refresh }
+  return { data, loading, refreshing, error, refresh }
 }
 
 export type OverviewData = import('@/lib/api').OverviewData
-export function useOverview(pollMs = 15000) { return useGnd<OverviewData>(() => api.overview(), [], { pollMs }) }
-export function useMetrics(pollMs = 15000) { return useGnd<import('@/lib/gnd-types').GndMetrics>(() => api.metrics(), [], { pollMs }) }
-export function useRecentBlocks(limit = 20, offset = 0, pollMs = 20000) {
-  return useGnd<{ list: import('@/lib/gnd-types').GndBlock[]; total: number; latestHeight: number }>(() => api.recentBlocks(limit, offset), [limit, offset], { pollMs })
+export function useOverview(pollMs = 120_000) { return useGnd<OverviewData>(() => api.overview(), [], { pollMs, refreshOnBlock: true }) }
+export function useMetrics(pollMs = 120_000) { return useGnd<import('@/lib/gnd-types').GndMetrics>(() => api.metrics(), [], { pollMs, refreshOnBlock: true }) }
+export function useRecentBlocks(limit = 20, offset = 0, pollMs = 120_000, refreshOnBlock = true) {
+  return useGnd<{ list: import('@/lib/gnd-types').GndBlock[]; total: number; latestHeight: number }>(() => api.recentBlocks(limit, offset), [limit, offset], { pollMs, refreshOnBlock })
 }
 export function useBlock(number: number | string | null) {
   return useGnd<import('@/lib/gnd-types').GndBlock>(() => (number === null ? Promise.resolve({ success: false, error: 'no number' }) : api.block(number)), [number], { pollMs: 0, enabled: number !== null })
 }
-export function useTransactionsList(limit = 20, offset = 0, pollMs = 20000) {
-  return useGnd<import('@/lib/gnd-types').GndTransactionsList>(() => api.transactionsList(limit, offset), [limit, offset], { pollMs })
+export function useTransactionsList(limit = 20, offset = 0, pollMs = 120_000, refreshOnBlock = true) {
+  return useGnd<import('@/lib/gnd-types').GndTransactionsList>(() => api.transactionsList(limit, offset), [limit, offset], { pollMs, refreshOnBlock })
 }
 export function useTransaction(hash: string | null) {
   return useGnd<import('@/lib/gnd-types').GndTransaction>(() => (hash ? api.transaction(hash) : Promise.resolve({ success: false, error: 'no hash' })), [hash], { pollMs: 0, enabled: Boolean(hash) })
 }
-export function useMempool(pollMs = 10000) { return useGnd<import('@/lib/gnd-types').GndMempool>(() => api.mempool(), [], { pollMs }) }
+export function useMempool(pollMs = 8000) { return useGnd<import('@/lib/gnd-types').GndMempool>(() => api.mempool(), [], { pollMs }) }
 export function useWalletBalance(address: string | null) {
   return useGnd<import('@/lib/gnd-types').GndWalletBalance>(() => (address ? api.walletBalance(address) : Promise.resolve({ success: false, error: 'no address' })), [address], { pollMs: 0, enabled: Boolean(address) })
 }

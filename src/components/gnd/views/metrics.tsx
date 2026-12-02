@@ -12,8 +12,8 @@ import { fmtInt, fmtFloat, nsToHuman, bytesHuman, fmtDate, txTypeLabel } from '@
 import { NETWORK_INFO } from '@/lib/gnd-types'
 
 export function MetricsView() {
-  const { data: metrics, loading } = useMetrics(15000)
-  const { data: overview } = useOverview(15000)
+  const { data: metrics, loading } = useMetrics()
+  const { data: overview } = useOverview()
 
   const txTypeData = useMemo(() => {
     const tm = metrics?.TransactionMetrics.TypeMetrics ?? {}

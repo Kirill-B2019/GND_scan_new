@@ -36,7 +36,7 @@ function BlockRow({ block }: { block: GndBlock }) {
 export function BlocksView() {
   const [page, setPage] = useState(1)
   const offset = (page - 1) * PAGE_SIZE
-  const { data, loading } = useRecentBlocks(PAGE_SIZE, offset, 20000)
+  const { data, loading } = useRecentBlocks(PAGE_SIZE, offset, 120_000, page === 1)
   const total = data?.total ?? 0
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   return (

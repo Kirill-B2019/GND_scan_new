@@ -7,6 +7,7 @@ namespace App\Services;
 use Illuminate\Cache\Repository as Cache;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\HttpClientException;
+use Illuminate\Http\Client\Pool;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
@@ -92,15 +93,103 @@ final class GndNodeClient
             return $this->wrapError('HTTP client error: ' . $e->getMessage(), 502, $cacheKey, $effectiveTtl);
         }
 
+        return $this->envelopeFromResponse($response, $cacheKey, $effectiveTtl);
+    }
+
+    /**
+     * Fetch multiple public endpoints in parallel via HTTP pool.
+     *
+     * Each spec: ['path' => string, 'query' => array, 'ttl' => ?int].
+     * Returns a map of key => envelope, preserving request order of keys.
+     * Cache hits are served synchronously; only misses go through the pool.
+     * Requests are chunked to avoid hammering the node with hundreds of
+     * concurrent connections.
+     *
+     * @param array<string, array{path: string, query?: array, ttl?: int}> $requests
+     * @return array<string, array{success: bool, data: mixed, error: ?string, code: ?int}>
+     */
+    public function poolGet(array $requests, int $chunkSize = 10): array
+    {
+        $results = [];
+        $pending = [];
+
+        foreach ($requests as $key => $spec) {
+            $path = (string) ($spec['path'] ?? '');
+            $query = $spec['query'] ?? [];
+
+            if (! $this->isPublicPath($path) || $this->isAdminPath($path)) {
+                $results[$key] = [
+                    'success' => false,
+                    'data' => null,
+                    'error' => 'Endpoint not available in the public explorer: ' . $path,
+                    'code' => 404,
+                ];
+                continue;
+            }
+
+            $url = config('gnd.node_base_url') . '/' . ltrim($path, '/');
+            $cacheKey = 'gnd:' . $url . '?' . http_build_query($query);
+            $ttl = $spec['ttl'] ?? $this->ttlFor($path);
+
+            if ($cached = $this->cache->get($cacheKey)) {
+                $results[$key] = $cached;
+                continue;
+            }
+
+            $pending[$key] = ['url' => $url, 'query' => $query, 'cacheKey' => $cacheKey, 'ttl' => $ttl];
+        }
+
+        foreach (array_chunk($pending, max(1, $chunkSize), true) as $chunk) {
+            try {
+                $responses = Http::pool(function (Pool $pool) use ($chunk) {
+                    foreach ($chunk as $key => $p) {
+                        $pool->as((string) $key)
+                            ->withHeaders(['Accept' => 'application/json'])
+                            // NOTE: NO X-Admin-Token, NO X-API-Key — ever.
+                            ->timeout(config('gnd.timeout', 12))
+                            ->connectTimeout(config('gnd.connect_timeout', 5))
+                            ->get($p['url'], $p['query']);
+                    }
+                });
+            } catch (\Throwable $e) {
+                foreach ($chunk as $key => $p) {
+                    $results[$key] = $this->wrapError('HTTP pool error: ' . $e->getMessage(), 502, $p['cacheKey'], $p['ttl']);
+                }
+                continue;
+            }
+
+            foreach ($chunk as $key => $p) {
+                $r = $responses[$key] ?? null;
+                if ($r instanceof Response) {
+                    $results[$key] = $this->envelopeFromResponse($r, $p['cacheKey'], $p['ttl']);
+                } elseif ($r instanceof \Throwable) {
+                    $results[$key] = $this->wrapError('Node unreachable: ' . $r->getMessage(), 502, $p['cacheKey'], $p['ttl']);
+                } else {
+                    $results[$key] = $this->wrapError('Empty pool response', 502, $p['cacheKey'], $p['ttl']);
+                }
+            }
+        }
+
+        return $results;
+    }
+
+    /**
+     * Normalize a node response into the {success, data, error, code} envelope
+     * and cache it (full TTL on success, 60s on soft failure).
+     *
+     * @return array{success: bool, data: mixed, error: ?string, code: ?int}
+     */
+    private function envelopeFromResponse(Response $response, string $cacheKey, int $ttl): array
+    {
         $body = $response->body();
         if ($body === '') {
-            return $this->wrapError('Empty response (HTTP ' . $response->status() . ')', $response->status(), $cacheKey, $effectiveTtl);
+            return $this->wrapError('Empty response (HTTP ' . $response->status() . ')', $response->status(), $cacheKey, $ttl);
         }
 
         try {
             $decoded = json_decode($body, true, 512, JSON_THROW_ON_ERROR);
         } catch (\JsonException $e) {
-            return $this->wrapError('Upstream returned non-JSON (HTTP ' . $response->status() . ')', $response->status(), $cacheKey, $effectiveTtl);
+            return $this->wrapError('Upstream returned non-JSON (HTTP ' . $response->status() . ')', $response->status(), $cacheKey, $ttl);
         }
 
         // Normalize: node returns {success, data, error, code} envelope.
@@ -113,7 +202,7 @@ final class GndNodeClient
         ];
 
         // Only cache successful responses for the full TTL; soft-fail for 60s.
-        $this->cache->put($cacheKey, $envelope, $success ? $effectiveTtl : 60);
+        $this->cache->put($cacheKey, $envelope, $success ? $ttl : 60);
 
         return $envelope;
     }

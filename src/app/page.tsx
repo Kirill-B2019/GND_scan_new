@@ -1,6 +1,8 @@
 'use client'
 
 import { useHashSync, useScrollTopOnNav, useNav } from '@/lib/nav-store'
+import { useBlockTicker } from '@/lib/block-store'
+import { BlockProgress } from '@/components/gnd/block-progress'
 import { Header } from '@/components/gnd/header'
 import { Footer } from '@/components/gnd/footer'
 import { DashboardView } from '@/components/gnd/views/dashboard'
@@ -37,10 +39,12 @@ function CurrentView() {
 export default function Home() {
   useHashSync()
   useScrollTopOnNav()
+  useBlockTicker()
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
       <Header />
+      <BlockProgress />
       <main className="flex-1 mx-auto w-full max-w-[1503px] px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
         <CurrentView />
       </main>

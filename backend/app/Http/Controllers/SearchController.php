@@ -56,8 +56,12 @@ final class SearchController extends Controller
 
         // 3) Contract address (GNDct...)
         if (str_starts_with($lower, 'gndct') && strlen($lower) >= 10) {
-            $contract = $this->client->get('contract/' . $q);
-            $balance = $this->client->get('wallet/' . rawurlencode($q) . '/balance');
+            $envs = $this->client->poolGet([
+                'contract' => ['path' => 'contract/' . rawurlencode($q)],
+                'balance' => ['path' => 'wallet/' . rawurlencode($q) . '/balance'],
+            ]);
+            $contract = $envs['contract'] ?? ['success' => false];
+            $balance = $envs['balance'] ?? ['success' => false, 'data' => null];
             if ($contract['success'] && $contract['data']) {
                 return $this->ok([
                     'type' => 'contract',

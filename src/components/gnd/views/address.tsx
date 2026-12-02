@@ -44,7 +44,7 @@ function AddressTxRow({ tx, address }: { tx: GndTransaction; address: string }) 
 
 export function AddressView({ address }: { address: string }) {
   const { data: balanceData, loading: balLoading } = useWalletBalance(address)
-  const { data: txsData, loading: txsLoading } = useTransactionsList(200, 0, 30000)
+  const { data: txsData, loading: txsLoading } = useTransactionsList(200, 0)
   const [tab, setTab] = useState('balances')
 
   const myTxs = useMemo(() => {
