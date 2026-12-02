@@ -69,3 +69,8 @@ backend/bootstrap/cache/*
 
 # Composer installer binary
 backend/composer.phar
+
+# Deploy artifacts
+dist-beget.zip
+/.deploy/
+deploy/cache-gnd/
