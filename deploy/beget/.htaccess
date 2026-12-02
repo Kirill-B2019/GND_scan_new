@@ -1,0 +1,9 @@
+# GND Explorer — static SPA on Beget
+# Serve index.html for "/" explicitly (hash-based routing needs no rewrites)
+DirectoryIndex index.html
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    # API proxy lives in /api/v1/ with its own .htaccess — leave it alone
+    RewriteRule ^api/ - [L]
+</IfModule>
